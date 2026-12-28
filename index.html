@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Superposer deux cartes</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='12' cy='16' r='10' fill='%231D3FBB'/><circle cx='20' cy='16' r='10' fill='%23DB3A24' style='mix-blend-mode:multiply'/></svg>">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-ligne" viewBox="0 0 24 24"><path d="M6 18 18 6"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="5" r="2.5"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><path d="M5 16.5V12a3 3 0 0 1 3-3h8a3 3 0 0 0 3-1.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="5" r="2.5"/></symbol>
+  <symbol id="i-libre" viewBox="0 0 24 24"><path d="m4 17 5-10 6 9 5-9"/></symbol>
+  <symbol id="i-cercle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12h9"/></symbol>
+</svg>
+
+<aside id="panneau" aria-label="Réglages">
+  <form class="lieu" data-lieu="a" autocomplete="off"></form>
+  <form class="lieu" data-lieu="b" autocomplete="off">
+    <button type="button" id="intervertir" title="Intervertir les deux lieux">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16m0 0-4-4m4 4 4-4M16 20V4m0 0-4 4m4-4 4 4"/></svg>Intervertir
+    </button>
+  </form>
+
+  <section aria-labelledby="t-placer">
+    <h2 id="t-placer">Placer <span class="nom-b"></span></h2>
+    <div class="ligne">
+      <button type="button" id="recentrer">Aligner les centres</button>
+      <label class="angle">Rotation <input type="number" id="angle" min="-180" max="180" step="1" value="0"> °</label>
+    </div>
+    <input type="range" id="angle-curseur" min="-180" max="180" step="1" value="0" aria-label="Rotation en degrés">
+    <p class="aide">Glisse la poignée, ou Maj + glisser n’importe où. Le bouton N fait pivoter.</p>
+  </section>
+
+  <section aria-labelledby="t-affichage">
+    <h2 id="t-affichage">Affichage</h2>
+    <fieldset class="choix" id="vue">
+      <legend class="invisible">Mode de superposition</legend>
+      <label><input type="radio" name="vue" value="contours" checked><span>Contours</span></label>
+      <label><input type="radio" name="vue" value="cartes"><span>Deux cartes</span></label>
+    </fieldset>
+    <fieldset class="choix" id="fond">
+      <legend class="invisible">Fond de carte</legend>
+      <label><input type="radio" name="fond" value="encres" checked><span>Encres</span></label>
+      <label><input type="radio" name="fond" value="couleurs"><span>Couleurs</span></label>
+      <label><input type="radio" name="fond" value="sombre"><span>Sombre</span></label>
+    </fieldset>
+    <label class="opacite" id="bloc-opacite">Opacité de <span class="nom-b"></span>
+      <input type="range" id="opacite" min="0" max="100" value="100"></label>
+    <p class="aide" id="note-echelle" hidden>À cette échelle, les deux cartes ne coïncident exactement qu’au centre de l’écran. Le mode Contours reste exact partout.</p>
+  </section>
+</aside>
+
+<main>
+  <div id="cartes">
+    <div id="carte-a"></div>
+    <div id="carte-b"></div>
+  </div>
+  <div id="poignee" hidden>
+    <span id="tige"></span>
+    <button type="button" id="saisir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3 9 6m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3"/></svg></button>
+    <button type="button" id="pivoter">N</button>
+  </div>
+  <div id="comparaison">
+    <div id="resultats">
+      <p id="phrase" aria-live="polite"></p>
+      <ul id="traces" aria-label="Tracés"></ul>
+    </div>
+    <button type="button" id="exporter">Exporter l’image</button>
+  </div>
+  <div id="dessin" hidden>
+    <p id="consigne" aria-live="polite"></p>
+    <fieldset class="choix" id="mode-route">
+      <legend class="invisible">Moyen de transport</legend>
+      <label><input type="radio" name="mode-route" value="pied" checked><span>À pied</span></label>
+      <label><input type="radio" name="mode-route" value="velo"><span>À vélo</span></label>
+      <label><input type="radio" name="mode-route" value="voiture"><span>En voiture</span></label>
+    </fieldset>
+    <form class="recherche" id="adresse" autocomplete="off">
+      <input type="search" placeholder="ou chercher une adresse" aria-label="Ajouter un point par son adresse">
+      <ul class="suggestions" role="listbox" hidden></ul>
+    </form>
+    <button type="button" id="terminer">Terminer</button>
+    <button type="button" id="annuler">Annuler</button>
+  </div>
+  <p id="message" role="status" hidden></p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<script src="geo.js"></script>
+<script src="fonds.js"></script>
+<script src="services.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
