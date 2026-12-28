@@ -14,6 +14,8 @@
     s.append(u);
     return s;
   };
+  const tactile = matchMedia('(pointer: coarse)').matches;
+  const etroit = matchMedia('(max-width: 760px)');
   const autre = k => k === 'a' ? 'b' : 'a';
   const majuscule = s => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -158,6 +160,9 @@
     pousserB();
   }
 
+  let etaitEnDessin = false;
+  const ajusterTaille = () => { cartes.a.resize(); cartes.b.resize(); };
+
   /* Affiche l'une, l'autre ou les deux cartes selon le mode. */
   function appliquerVue() {
     const seule = etat.dessin && etat.dessin.lieu;
@@ -172,6 +177,10 @@
     majNote();
     $('#comparaison').hidden = Boolean(seule);
     $('#dessin').hidden = !seule;
+    if (document.body.classList.toggle('dessin', Boolean(seule)) !== etaitEnDessin) {
+      etaitEnDessin = !etaitEnDessin;
+      ajusterTaille();
+    }
     for (const k of ['a', 'b']) cartes[k].getCanvas().style.cursor = seule ? 'crosshair' : '';
     pousser();
   }
@@ -205,7 +214,10 @@
   function cadrerSur(carte, points, anime) {
     const [o, s, e, n] = Geo.bornes(points);
     carte.fitBounds([[o, s], [e, n]], {
-      padding: { top: 80, bottom: 50, left: 50, right: 50 }, maxZoom: 15, bearing: 0,
+      padding: etroit.matches
+        ? { top: 66, bottom: etat.dessin ? $('#dessin').offsetHeight + 10 : 34, left: 18, right: 18 }
+        : { top: 80, bottom: 50, left: 50, right: 50 },
+      maxZoom: 15, bearing: 0,
       animate: anime && !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 700,
     });
   }
@@ -319,7 +331,10 @@
     f.prepend(el('span', { className: 'role', textContent: k === 'a' ? 'Carte de référence' : 'Posé par-dessus' }),
       nom, liste, limite, el('p', { className: 'chiffres' }), el('div', { className: 'options' }), outils);
     completion(f, nom, liste, r => choisir(k, r), () => { nom.value = etat.lieux[k] ? etat.lieux[k].nom : ''; });
-    nom.addEventListener('focus', () => nom.select());
+    nom.addEventListener('focus', () => {
+      nom.select();
+      if (etroit.matches) requestAnimationFrame(() => f.scrollIntoView({ block: 'start' }));
+    });
   }
 
   function case_(texte, valeur, action) {
@@ -490,6 +505,11 @@
     cercle: ['Clique le centre du cercle', 'Clique à la distance voulue'],
   };
 
+  if (tactile) {
+    CONSIGNES.libre[1] = 'Touche les points suivants, puis Terminer. Touche le premier point pour fermer une zone';
+    for (const c of Object.values(CONSIGNES)) c.forEach((t, i) => { c[i] = t.replace('Clique', 'Touche'); });
+  }
+
   function commencer(k, type) {
     if (etat.dessin) annuler();
     const l = etat.lieux[k];
@@ -497,9 +517,11 @@
     for (const x of ['a', 'b']) cartes[x].doubleClickZoom.disable();
     $('#mode-route').hidden = type !== 'route';
     $('#terminer').hidden = type !== 'libre';
+    $('#effacer').hidden = type !== 'libre';
     $('#adresse input').value = '';
+    majConsigne();
     appliquerVue();
-    if (k === 'b') cadrerSur(cartes.b, l.polygones ? l.polygones.flatMap(p => p[0]) : [0, 90, 180, 270].map(a => Geo.destination(l.centre, a, 3)), false);
+    if (k === 'b' || etroit.matches) cadrerSur(cartes[k], l.polygones ? l.polygones.flatMap(p => p[0]) : [0, 90, 180, 270].map(a => Geo.destination(l.centre, a, 3)), false);
     majConsigne();
   }
 
@@ -511,6 +533,7 @@
     c.style.setProperty('--encre', `var(--${d.lieu})`);
     c.replaceChildren(el('span', { textContent: etat.lieux[d.lieu].nom }), ` : ${d.attente ? 'calcul de l’itinéraire…' : e.charAt(0).toLowerCase() + e.slice(1)}`);
     $('#terminer').disabled = d.points.length < 2;
+    $('#effacer').disabled = !d.points.length;
   }
 
   function apercu() {
@@ -532,7 +555,7 @@
 
   function survolDessin(k, e) {
     const d = etat.dessin;
-    if (!d || d.lieu !== k || !d.points.length || d.attente) return;
+    if (tactile || !d || d.lieu !== k || !d.points.length || d.attente) return;
     d.curseur = [e.lngLat.lng, e.lngLat.lat];
     pousserBrouillon();
   }
@@ -542,8 +565,8 @@
     if (!d || d.lieu !== k || d.attente) return;
     const ecart = p => { const q = cartes[k].project(p); return Math.hypot(q.x - e.point.x, q.y - e.point.y); };
     if (d.points.length) {
-      if (d.type === 'libre' && d.points.length > 2 && ecart(d.points[0]) < 12) return finir(true);
-      if (ecart(d.points[d.points.length - 1]) < 6) return d.type === 'libre' && d.points.length > 1 ? finir() : undefined;
+      if (d.type === 'libre' && d.points.length > 2 && ecart(d.points[0]) < (tactile ? 26 : 12)) return finir(true);
+      if (ecart(d.points[d.points.length - 1]) < (tactile ? 16 : 6)) return d.type === 'libre' && d.points.length > 1 ? finir() : undefined;
     }
     ajouterPoint([e.lngLat.lng, e.lngLat.lat]);
   }
@@ -581,24 +604,41 @@
     quitterDessin();
     majTraces();
     $('#traces').scrollTop = $('#traces').scrollHeight;
+    if (etroit.matches) $('#panneau').scrollTop = 0;
   }
 
   function quitterDessin() {
     etat.dessin = null;
     setTimeout(() => { if (!etat.dessin) for (const x of ['a', 'b']) cartes[x].doubleClickZoom.enable(); }, 400);
     appliquerVue();
+    if (etroit.matches) cadrer(false);
+  }
+
+  function effacerPoint() {
+    const d = etat.dessin;
+    if (!d || !d.points.length || d.attente) return;
+    d.points.pop();
+    d.curseur = null;
+    majConsigne();
+    pousserBrouillon();
   }
   const annuler = () => { if (etat.dessin) quitterDessin(); };
 
   /* ---------- Déplacement direct ---------- */
+  let arreterGlisser = () => {};
   function glisser(e0, action) {
+    arreterGlisser();
+    let doigt = e0.pointerId;
     const zone = $('main').getBoundingClientRect();
     let image;
     const bouge = e => {
+      doigt ??= e.pointerId;
+      if (e.pointerId !== doigt) return;
       cancelAnimationFrame(image);
       image = requestAnimationFrame(() => action(e.clientX - zone.left, e.clientY - zone.top));
     };
-    const fin = () => {
+    const fin = e => {
+      if (e && doigt !== undefined && e.pointerId !== doigt) return;
       window.removeEventListener('pointermove', bouge);
       window.removeEventListener('pointerup', fin);
       window.removeEventListener('pointercancel', fin);
@@ -606,6 +646,7 @@
     window.addEventListener('pointermove', bouge);
     window.addEventListener('pointerup', fin);
     window.addEventListener('pointercancel', fin);
+    arreterGlisser = () => { cancelAnimationFrame(image); fin(); };
   }
 
   function saisir(e) {
@@ -656,6 +697,14 @@
       e.preventDefault();
       saisir(e.originalEvent);
     });
+    /* Un doigt sur la silhouette la déplace ; dès qu'un second se pose, la carte reprend la main. */
+    cartes.a.on('touchstart', e => {
+      if (e.points.length > 1) { arreterGlisser(); return; }
+      if (etat.dessin || !pret() || !surB(e.point)) return;
+      e.preventDefault();
+      const { clientX, clientY } = e.originalEvent.touches[0];
+      saisir({ clientX, clientY });
+    });
     cartes.a.on('mousemove', e => {
       if (etat.dessin || e.originalEvent.buttons) return;
       cartes.a.getCanvas().style.cursor = pret() && (e.originalEvent.shiftKey || surB(e.point)) ? 'move' : '';
@@ -670,7 +719,7 @@
     const x = c.getContext('2d');
     a.redraw();
     const w = c.width = a.getCanvas().width, h = a.getCanvas().height;
-    const e = w / a.getContainer().clientWidth, bande = Math.round(64 * e);
+    const e = w / a.getContainer().clientWidth, petit = w / e < 700, bande = Math.round((petit ? 112 : 64) * e);
     c.height = h + bande;
     const css = getComputedStyle(document.documentElement);
     const couleur = n => css.getPropertyValue(`--${n}`).trim();
@@ -690,8 +739,10 @@
     const morceaux = comparaison() || [[la.nom, 'a'], [' et '], [lb.nom, 'b']];
     x.textBaseline = 'middle';
     let gauche = 18 * e;
+    const mesurer = t => morceaux.reduce((s, [m, k]) => { x.font = police(t, k ? 700 : 500); return s + x.measureText(m).width; }, 0);
+    const corps = petit ? Math.min(18, 18 * (w - 36 * e) / mesurer(18)) : 18;
     for (const [t, k] of morceaux) {
-      x.font = police(18, k ? 700 : 500);
+      x.font = police(corps, k ? 700 : 500);
       x.fillStyle = couleur(k || 'texte');
       x.fillText(t, gauche, h + 24 * e);
       gauche += x.measureText(t).width;
@@ -700,8 +751,10 @@
     x.fillStyle = couleur('discret');
     const surfaces = [la, lb].filter(l => l.aire).map(l => `${l.nom} : ${km2(l.aire)}`).join('   ');
     x.fillText(surfaces, 18 * e, h + 47 * e);
+    x.textAlign = petit ? 'left' : 'right';
+    x.fillText('© contributeurs OpenStreetMap, OpenFreeMap, Natural Earth', petit ? 18 * e : w - 18 * e, h + (petit ? 95 : 47) * e);
     x.textAlign = 'right';
-    x.fillText('© contributeurs OpenStreetMap, OpenFreeMap, Natural Earth', w - 18 * e, h + 47 * e);
+    x.font = police(12, 400);
 
     /* Échelle graphique, arrondie à 1, 2 ou 5 × 10ⁿ. */
     const zone = a.getContainer(), y = zone.clientHeight / 2, m = zone.clientWidth / 2;
@@ -709,17 +762,24 @@
     const kmPx = Geo.distance([p.lng, p.lat], [q.lng, q.lat]) / 100;
     const puissance = 10 ** Math.floor(Math.log10(kmPx * 160));
     const valeur = [5, 2, 1].map(v => v * puissance).find(v => v <= kmPx * 160);
-    const long = valeur / kmPx * e, droite = w - 18 * e;
+    const long = valeur / kmPx * e, bas = h + (petit ? 48 : 0) * e;
+    x.font = police(12, 400);
+    const droite = petit ? 26 * e + x.measureText(km(valeur)).width + long : w - 18 * e;
     x.fillStyle = couleur('texte');
-    x.fillRect(droite - long, h + 26 * e, long, 2 * e);
-    x.fillRect(droite - long, h + 20 * e, 2 * e, 8 * e);
-    x.fillRect(droite - 2 * e, h + 20 * e, 2 * e, 8 * e);
-    x.fillText(km(valeur), droite - long - 8 * e, h + 24 * e);
+    x.fillRect(droite - long, bas + 26 * e, long, 2 * e);
+    x.fillRect(droite - long, bas + 20 * e, 2 * e, 8 * e);
+    x.fillRect(droite - 2 * e, bas + 20 * e, 2 * e, 8 * e);
+    x.fillText(km(valeur), droite - long - 8 * e, bas + 24 * e);
 
-    c.toBlob(blob => {
+    c.toBlob(async blob => {
       if (!blob) { message('L’image n’a pas pu être créée.'); return; }
-      const url = URL.createObjectURL(blob);
       const nom = `${la.nom} et ${lb.nom}`.replace(/[\\/:*?"<>|]/g, '-');
+      /* Sur téléphone, la feuille de partage permet d'enregistrer dans Photos ou d'envoyer directement. */
+      const fichier = new File([blob], `${nom}.png`, { type: 'image/png' });
+      if (tactile && navigator.canShare?.({ files: [fichier] })) {
+        try { await navigator.share({ files: [fichier] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const url = URL.createObjectURL(blob);
       el('a', { href: url, download: `${nom}.png` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       message(`Image « ${nom}.png » enregistrée dans tes téléchargements.`);
@@ -743,6 +803,10 @@
     cartes.b = creerCarte('b');
     cartes.a.addControl(new maplibregl.ScaleControl({ maxWidth: 160 }), 'bottom-left');
     cartes.a.addControl(new maplibregl.AttributionControl({ customAttribution: 'Natural Earth' }), 'bottom-right');
+    if (etroit.matches) {
+      const credit = $('#carte-a .maplibregl-ctrl-attrib');
+      cartes.a.once('idle', () => { credit.classList.remove('maplibregl-compact-show'); credit.removeAttribute('open'); });
+    }
     cartes.a.on('move', () => { synchroniser(); placerPoignee(); });
     cartes.a.on('moveend', majNote);
     cartes.a.on('resize', () => { synchroniser(); placerPoignee(); });
@@ -763,6 +827,18 @@
     $('#exporter').addEventListener('click', exporter);
     $('#annuler').addEventListener('click', annuler);
     $('#terminer').addEventListener('click', () => finir());
+    $('#effacer').addEventListener('click', effacerPoint);
+    $('#agrandir').addEventListener('click', () => {
+      const grand = document.body.classList.toggle('grand');
+      $('#agrandir').textContent = grand ? 'Afficher les réglages' : 'Carte en grand';
+      $('#agrandir').setAttribute('aria-expanded', String(!grand));
+      ajusterTaille();
+    });
+    const rangerTraces = () => {
+      if (etroit.matches) $('#panneau').prepend($('#traces')); else $('#resultats').append($('#traces'));
+    };
+    etroit.addEventListener('change', rangerTraces);
+    rangerTraces();
     $('#angle').addEventListener('change', e => tourner(Number(e.target.value) || 0));
     $('#angle-curseur').addEventListener('input', e => tourner(Number(e.target.value)));
     $('#opacite').addEventListener('input', e => { etat.opacite[etat.fond] = Number(e.target.value); $('#carte-b').style.opacity = e.target.value / 100; });
@@ -773,7 +849,7 @@
       if (!d || e.target.matches('input, select')) return;
       if (e.key === 'Escape') annuler();
       if (e.key === 'Enter' && d.type === 'libre' && d.points.length > 1 && !e.target.matches('button')) finir();
-      if (e.key === 'Backspace' && d.points.length && !d.attente) { d.points.pop(); majConsigne(); pousserBrouillon(); }
+      if (e.key === 'Backspace') effacerPoint();
     });
 
     majPanneau();

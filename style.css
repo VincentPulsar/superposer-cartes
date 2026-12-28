@@ -8,12 +8,13 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .invisible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-body { margin: 0; height: 100vh; display: grid; grid-template-columns: 336px minmax(0, 1fr); overflow: hidden; background: var(--fond); color: var(--texte); }
+body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-columns: 336px minmax(0, 1fr); overflow: hidden; background: var(--fond); color: var(--texte); }
 
 button, select, input { font: inherit; color: inherit; }
 button, select { background: var(--creux); border: 0; border-radius: 6px; padding: 7px 11px; cursor: pointer; }
 button { font-weight: 500; }
-button:hover, select:hover { background: var(--trait); }
+@media (hover: hover) { button:hover, select:hover { background: var(--trait); } }
+button, label { touch-action: manipulation; }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid var(--texte); outline-offset: 2px; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -53,6 +54,7 @@ input[type="range"] { width: 100%; margin: 10px 0 0; }
 
 .choix { border: 0; margin: 0; padding: 3px; display: flex; background: var(--creux); border-radius: 8px; }
 .choix + .choix { margin-top: 8px; }
+.choix, .choix label { position: relative; }
 .choix label { flex: 1; cursor: pointer; }
 .choix input { position: absolute; opacity: 0; pointer-events: none; }
 .choix span { display: block; text-align: center; padding: 5px 8px; border-radius: 6px; white-space: nowrap; }
@@ -69,7 +71,7 @@ input[type="range"] { width: 100%; margin: 10px 0 0; }
 #traces select, #traces .suppr { padding: 3px 7px; font-size: 13px; }
 #traces input { width: 62px; padding: 3px 5px; border: 1px solid var(--trait); border-radius: 5px; background: none; }
 
-main { position: relative; overflow: hidden; }
+main { position: relative; overflow: hidden; overflow: clip; }
 #cartes, #carte-a, #carte-b { position: absolute; inset: 0; }
 #cartes { isolation: isolate; background: var(--fond); }
 #carte-b { z-index: 1; pointer-events: none; }
@@ -105,9 +107,55 @@ main { position: relative; overflow: hidden; }
 
 #message { position: absolute; z-index: 8; bottom: 40px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(560px, 90%); margin: 0; padding: 10px 16px; border-radius: 8px; background: var(--texte); color: var(--fond); }
 
+#agrandir, .aide-doigt, #effacer { display: none; }
+
+/* Doigt : cibles plus larges, et champs à 16 px pour éviter le zoom automatique d'iOS. */
+@media (pointer: coarse) {
+  .aide-souris { display: none; }
+  .aide-doigt { display: block; }
+  #effacer { display: block; }
+  button, select, .choix span { min-height: 42px; }
+  .choix span { display: grid; place-items: center; }
+  select, .angle input, .recherche input, #traces input, #traces select { font-size: 16px; }
+  .recherche input, .angle input, #traces input { min-height: 42px; }
+  .angle input, #traces input { width: 72px; }
+  .lieu .options { gap: 0; }
+  .lieu .options label { padding: 9px 0; }
+  .lieu .options input { width: 20px; height: 20px; vertical-align: -5px; margin: 0 4px 0 0; }
+  .suggestions li { padding: 11px 9px; }
+  input[type="range"] { height: 32px; margin-top: 6px; }
+  #traces .suppr { min-height: 42px; padding: 3px 11px; }
+  #saisir { width: 40px; height: 40px; left: -20px; top: -20px; min-height: 0; }
+  #pivoter { width: 32px; height: 32px; left: -16px; top: -88px; font-size: 15px; min-height: 0; }
+  #poignee button::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
+  #tige { height: 54px; top: -73px; }
+}
+
+/* Téléphone : carte en haut, réglages en bas. */
 @media (max-width: 760px) {
-  body { grid-template-columns: 1fr; grid-template-rows: 52vh minmax(0, 1fr); }
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 54% minmax(0, 1fr); }
   main { grid-row: 1; }
-  #panneau { border-right: 0; border-top: 1px solid var(--trait); }
-  #phrase { font-size: 16px; }
+  #panneau { border-right: 0; border-top: 1px solid var(--trait); padding: 16px 16px 40px; overscroll-behavior: contain; }
+  #comparaison { top: 10px; left: 10px; right: 10px; gap: 8px; }
+  #phrase { font-size: 16px; padding: 8px 12px; }
+  #exporter { padding: 8px 12px; }
+  #agrandir { display: block; position: absolute; z-index: 6; right: 10px; bottom: 44px; background: var(--fond); box-shadow: 0 2px 12px rgb(10 16 40 / .2); }
+  #panneau > #traces { flex: none; order: -1; width: auto; max-height: none; padding: 0 0 16px; border-top: 0; border-bottom: 1px solid var(--trait); }
+
+  body.grand, body.dessin { grid-template-rows: minmax(0, 1fr); }
+  body.grand #panneau, body.dessin #panneau, body.dessin #agrandir { display: none; }
+
+  /* Pendant un tracé, la carte prend tout l'écran et les commandes restent sous le pouce. */
+  #dessin { top: auto; bottom: 0; left: 0; right: 0; padding: 12px 14px 18px; gap: 8px; border-radius: 12px 12px 0 0; }
+  #consigne { flex: 1 0 100%; }
+  #dessin .choix, #dessin .recherche { flex: 1 0 100%; width: auto; }
+  #dessin > button { flex: 1 1 auto; }
+  body.dessin .maplibregl-ctrl-bottom-left, body.dessin .maplibregl-ctrl-bottom-right { bottom: auto; top: 10px; }
+  #message { bottom: auto; top: 64px; }
+
+  /* Le clavier couvre le bas de l'écran : la recherche en cours remonte tout en haut. */
+  #dessin:has(.recherche input:focus) { top: 0; bottom: auto; border-radius: 0 0 12px 12px; padding: 10px 14px; }
+  #dessin:has(.recherche input:focus) > :not(.recherche) { display: none; }
+  body:has(.nom:focus) #panneau { position: fixed; inset: 0; z-index: 30; border-top: 0; padding-bottom: 100vh; background: var(--fond); }
+  .suggestions { max-height: 36vh; }
 }
